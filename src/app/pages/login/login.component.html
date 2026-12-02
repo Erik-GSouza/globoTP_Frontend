@@ -11,11 +11,67 @@
 
   <main class="login-layout">
     <section class="login-intro" aria-labelledby="welcome-title">
-      <span class="eyebrow">DO ROTEIRO À LEITURA</span>
-      <h1 id="welcome-title">O roteiro pronto.<br>Você no controle.</h1>
-      <p>Organize seus roteiros e prepare a próxima leitura no mesmo lugar.</p>
-      <div class="intro-divider" aria-hidden="true"></div>
-      <p class="intro-note">Roteiros organizados, leitura por voz e controle da apresentação no mesmo ambiente.</p>
+      <div class="art" aria-hidden="true">
+        <svg class="circuits" viewBox="0 0 400 640" preserveAspectRatio="xMidYMid slice" fill="none">
+          <defs>
+            <g id="circuit">
+              <path d="M0 80H70L110 120V220L150 260H200" />
+              <path d="M400 60H330L290 100V200L250 240" />
+              <path d="M0 330H60L100 370V470L140 510H220" />
+              <path d="M400 400H340L300 440V560L260 600V640" />
+              <path d="M200 0V60L160 100" />
+              <path d="M120 640V580L160 540" />
+              <circle cx="200" cy="260" r="4" />
+              <circle cx="250" cy="240" r="4" />
+              <circle cx="220" cy="510" r="4" />
+              <circle cx="160" cy="100" r="4" />
+              <circle cx="160" cy="540" r="4" />
+            </g>
+          </defs>
+          <use href="#circuit" class="trace" />
+          <use href="#circuit" class="trace trace-flow" />
+          <use href="#circuit" class="trace trace-flow-slow" />
+        </svg>
+
+        <div class="particles">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="intro-copy">
+        <div class="orb" aria-hidden="true">
+          <svg viewBox="0 0 200 200" fill="none">
+            <defs>
+              <radialGradient id="gb-sphere" cx="38%" cy="28%" r="85%">
+                <stop offset="0" stop-color="#fbf5ff" />
+                <stop offset=".55" stop-color="#d9c8f6" />
+                <stop offset="1" stop-color="#9f86c9" />
+              </radialGradient>
+              <linearGradient id="gb-screen" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0a2cff" />
+                <stop offset=".3" stop-color="#00a6f0" />
+                <stop offset=".52" stop-color="#00b04f" />
+                <stop offset=".66" stop-color="#d2b200" />
+                <stop offset=".84" stop-color="#ff7a00" />
+                <stop offset="1" stop-color="#ff2a00" />
+              </linearGradient>
+              <radialGradient id="gb-inner" cx="45%" cy="30%" r="80%">
+                <stop offset="0" stop-color="#fdf8ff" />
+                <stop offset=".6" stop-color="#d9c8f6" />
+                <stop offset="1" stop-color="#f0a8cb" />
+              </radialGradient>
+            </defs>
+            <circle cx="100" cy="100" r="98" fill="url(#gb-sphere)" />
+            <path d="M30 48Q100 42 170 48Q182 50 182 66V134Q182 150 170 152Q100 158 30 152Q18 150 18 134V66Q18 50 30 48Z" fill="url(#gb-screen)" />
+            <circle cx="100" cy="100" r="42" fill="url(#gb-inner)" />
+            <ellipse cx="78" cy="28" rx="44" ry="13" fill="#fff" opacity=".3" />
+          </svg>
+        </div>
+
+        <h1 id="welcome-title">O roteiro pronto.<br>Você no controle.</h1>
+      </div>
     </section>
 
     <section class="login-card" aria-labelledby="login-title">
@@ -61,8 +117,10 @@
           <p class="notice notice-error login-error" role="alert">{{ error }}</p>
         }
         <button class="button button-primary login-submit" type="submit" [disabled]="isSubmitting()">
-          {{ isSubmitting() ? 'Entrando…' : 'Entrar' }}
-          <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
+          <span class="submit-label">{{ isSubmitting() ? 'Entrando…' : 'Entrar' }}</span>
+          <span class="submit-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
+          </span>
         </button>
       </form>
       <p class="security-note">Por segurança, a sessão fica nesta janela. Ao recarregar, entre novamente.</p>
