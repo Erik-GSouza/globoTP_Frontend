@@ -6,6 +6,9 @@ import type {
 
 export const projectionChannel = "tpglobo.presentation.v2"
 export const projectionLeaseMs = 15_000
+// Owner heartbeats arrive every second; a gap this long shows a warning while
+// the text stays visible, before the lease expires and the content is removed.
+export const projectionWarningMs = 5_000
 
 export interface PlaybackSnapshot {
   readonly index: number

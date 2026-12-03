@@ -13,12 +13,30 @@
     @if (external) {
       <button class="button" type="button" (click)="close.emit()">Fechar</button>
     }
+    @if (connection !== null) {
+      <span class="link-status" [class.is-unstable]="connection !== 'ok'" role="status" [attr.aria-label]="connection === 'ok' ? 'Conexão com o operador ativa' : 'Conexão com o operador instável'">
+        <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          @if (connection === 'ok') { <path d="M3 8a10 10 0 0 1 14 0M6 11a6 6 0 0 1 8 0M9 14a2 2 0 0 1 2 0M10 17h.01" /> }
+          @else { <path d="M3 8a10 10 0 0 1 4-2.4M17 8a10 10 0 0 0-3.2-2.1M6 11a6 6 0 0 1 2-1.2M14 11a6 6 0 0 0-2-1.2M10 17h.01M3 3l14 14" /> }
+        </svg>
+      </span>
+    }
   </div>
+  @if (connection === 'unstable') {
+    <p class="connection-alert" role="alert">
+      <strong>Conexão instável com o operador.</strong>
+      O texto pode não acompanhar a fala. Avise o operador; a janela tenta se reconectar sozinha.
+    </p>
+  }
   @if (fullscreenNotice(); as message) {
     <p class="fullscreen-notice" role="status">{{ message }}</p>
   }
+  @if (currentSection; as section) {
+    <p class="presenter-retranca" aria-live="polite"><span>RETRANCA</span> {{ section.label }}</p>
+  }
   <tp-script-reader
     [lines]="reader.lines"
+    [sections]="reader.sections"
     [fontSize]="settings.fontSize"
     [lineHeight]="settings.lineHeight"
     [highContrast]="settings.highContrast"

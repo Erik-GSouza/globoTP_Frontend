@@ -14,6 +14,7 @@ import { Router, RouterLink } from "@angular/router"
 import { ApiClient } from "../../core/api-client.service"
 import { blockTypes, type Script } from "../../models/script.model"
 import { plainText } from "../../models/formatted-text"
+import { meterSegments } from "../../presentation/microphone-meter"
 import { PresentationService } from "../../presentation/presentation.service"
 import { PresenterWindowService } from "../../presentation/presenter-window.service"
 import { PresenterViewComponent } from "../../presenter-view/presenter-view.component"
@@ -35,6 +36,60 @@ export class OperatorComponent implements OnChanges, OnDestroy {
   protected readonly session = inject(ApiClient)
   private readonly router = inject(Router)
   protected readonly time = signal(new Date())
+  protected readonly online = signal(navigator.onLine)
+  protected readonly segmentIndexes = Array.from(
+    { length: meterSegments },
+    (_, index) => index,
+  )
+  protected readonly maxSpeechRate = 240
+  protected readonly simulatorOpen = signal(false)
+  protected readonly connection = computed(() => {
+    const speech = this.presentation.speech
+    if (this.presentation.simulationMode())
+      return { label: "Simulado", tone: "neutral" }
+    if (!this.online()) return { label: "Sem internet", tone: "bad" }
+    switch (speech.phase()) {
+      case "listening":
+        return { label: "Conectado", tone: "good" }
+      case "starting":
+        return { label: "Conectando…", tone: "neutral" }
+      case "error":
+        return { label: "Falha", tone: "bad" }
+      default:
+        return { label: "Inativo", tone: "neutral" }
+    }
+  })
+  protected readonly microphone = computed(() => {
+    if (this.presentation.simulating()) return "Simulado"
+    switch (this.presentation.meter.state()) {
+      case "on":
+        return "Ativo"
+      case "starting":
+        return "Iniciando…"
+      case "unavailable":
+        return "Indisponível"
+      default:
+        return "Desligado"
+    }
+  })
+  protected readonly confidencePercent = computed(() => {
+    const value = this.presentation.telemetry.confidence()
+    return value === null ? null : Math.round(value * 100)
+  })
+  protected readonly rateBarPercent = computed(() =>
+    Math.min(
+      100,
+      ((this.presentation.telemetry.speechRate() ?? 0) / this.maxSpeechRate) *
+        100,
+    ),
+  )
+  protected readonly modeLabel = computed(() =>
+    this.presentation.simulationMode()
+      ? "Simulação"
+      : this.presentation.mode() === "voice"
+        ? "Automático (voz)"
+        : "Manual",
+  )
   protected readonly productionNotes = computed(() =>
     this.script().blocks.filter((block) => block.tipo !== "fala"),
   )
@@ -42,10 +97,10 @@ export class OperatorComponent implements OnChanges, OnDestroy {
   protected blockTypeLabel(value: string): string {
     return blockTypes.find(([key]) => key === value)?.[1] ?? value
   }
-  private readonly clockTimer = window.setInterval(
-    () => this.time.set(new Date()),
-    1000,
-  )
+  private readonly clockTimer = window.setInterval(() => {
+    this.time.set(new Date())
+    this.presentation.refreshMetrics()
+  }, 1000)
 
   constructor() {
     effect(() => {
@@ -60,6 +115,18 @@ export class OperatorComponent implements OnChanges, OnDestroy {
     const value = (event.target as HTMLSelectElement).value
     if (value === "voice" || value === "manual")
       this.presentation.setMode(value)
+  }
+
+  @HostListener("window:online")
+  @HostListener("window:offline")
+  protected updateOnline(): void {
+    this.online.set(navigator.onLine)
+  }
+
+  protected toggleSimulationMode(event: Event): void {
+    this.presentation.setSimulationMode(
+      event.target instanceof HTMLInputElement && event.target.checked,
+    )
   }
 
   protected clockText(): string {

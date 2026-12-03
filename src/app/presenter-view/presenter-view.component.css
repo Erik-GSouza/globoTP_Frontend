@@ -62,3 +62,12 @@
     padding: 10px;
   }
 }
+
+.link-status { display:inline-flex; align-items:center; min-height:44px; padding:0 8px; color:var(--success); }
+.link-status.is-unstable { color:#ff959e; }
+
+.connection-alert { flex-shrink:0; padding:12px 20px; border-bottom:1px solid #713036; background:#2b191e; color:#ffb3ba; font-size:14px; line-height:1.5; }
+.connection-alert strong { color:#ffd5d9; margin-right:6px; }
+
+.presenter-retranca { flex-shrink:0; margin:0; padding:10px 24px; border-bottom:1px solid #3a3222; background:#1c1810; color:#ffd99a; font-size:18px; font-weight:600; text-transform:uppercase; letter-spacing:0.6px; text-align:center; }
+.presenter-retranca span { font-size:12px; letter-spacing:1.4px; color:#c9a66b; margin-right:8px; }

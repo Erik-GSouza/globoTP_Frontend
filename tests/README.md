@@ -18,6 +18,7 @@ Resultado da entrega anterior: **30 testes aprovados**, build de produção apro
 | --- | --- |
 | `domain.test.mjs` | Formatação segura, palavras e parágrafos, contrato de blocos, validação, alinhamento de fala e protocolo de projeção |
 | `api.test.mjs` | Corpo de login, Bearer, 401/403, ausência de repetição automática de POST/PATCH/DELETE, 204 sem corpo, respostas tardias após logout |
+| `metrics.test.mjs` | Ritmo de fala, latência, regras de envio da sessão e adaptador do resumo da gestão |
 | `speech.test.mjs` | Reconhecedor substituto, interrupção e retomada, callbacks antigos, permissão recusada, limite de reinício, modo manual, preservação da posição e conclusão |
 
 Os substitutos de `fetch` e `SpeechRecognition` testam o frontend; não chamam a API da equipe nem comprovam a qualidade da transcrição de um microfone real.

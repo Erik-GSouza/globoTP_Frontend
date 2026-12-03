@@ -141,3 +141,66 @@ test("changing mode or ending a presentation leaves no active microphone", t => 
   instances[1].result("boa noite equipe")
   assert.equal(controller.active(), null); assert.equal(controller.index(), 0); assert.equal(instances[1].aborted, 1)
 })
+
+const scriptId = "0123456789abcdef01234567"
+function reported(t) {
+  const { speech, instances } = environment(t)
+  const injector = Injector.create({ providers: [{ provide: SpeechService, useValue: speech }] })
+  const controller = runInInjectionContext(injector, () => new PresentationService())
+  const records = []
+  controller.sessionEnded = record => records.push(record)
+  controller.begin({ id: scriptId, title: "Boletim", content: "Boa noite equipe. Agora vamos às notícias." })
+  t.after(() => { controller.end(); injector.destroy() })
+  return { controller, instances, records }
+}
+
+test("ending a voice session reports interventions and never reports twice", t => {
+  const { controller, instances, records } = reported(t)
+  controller.toggle(); instances[0].result("boa noite")
+  controller.step(1); controller.seek(0); controller.end(); controller.end()
+  assert.equal(records.length, 1)
+  assert.equal(records[0].roteiroId, scriptId); assert.equal(records[0].usouVoz, true)
+  assert.equal(records[0].simulada, false); assert.equal(records[0].intervencoesManuais, 2)
+})
+
+test("an opened but unused presentation is not reported", t => {
+  const { controller, records } = reported(t)
+  controller.end()
+  assert.equal(records.length, 0)
+})
+
+test("final recognised phrases feed confidence; interim zero confidence does not", t => {
+  const { controller, instances } = reported(t)
+  controller.toggle()
+  instances[0].onresult({ resultIndex: 0, results: [{ 0: { transcript: "boa", confidence: 0 }, length: 1, isFinal: false }] })
+  assert.equal(controller.telemetry.confidence(), null)
+  instances[0].onresult({ resultIndex: 0, results: [{ 0: { transcript: "boa noite", confidence: 0.91 }, length: 1, isFinal: true }] })
+  assert.equal(controller.telemetry.confidence(), 0.91)
+})
+
+test("simulator advances at a fixed pace, flags the session and needs no microphone", t => {
+  t.mock.timers.enable({ apis: ["setInterval"] })
+  const { controller, instances, records } = reported(t)
+  controller.setSimulationMode(true); controller.toggle()
+  assert.equal(controller.simulating(), true); assert.equal(instances.length, 0)
+  t.mock.timers.tick(400 * 3)
+  assert.equal(controller.index(), 3)
+  controller.toggle()
+  assert.equal(controller.simulating(), false); assert.equal(controller.state(), "paused")
+  controller.toggle(); t.mock.timers.tick(400 * 10)
+  assert.equal(controller.state(), "completed"); assert.equal(controller.progress(), 100)
+  controller.end()
+  assert.equal(records[0].simulada, true); assert.equal(records[0].concluida, true)
+})
+
+test("silence does not stop listening; it reopens the recognizer without counting a failure", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { speech, instances } = environment(t)
+  let stopped = 0
+  speech.start(() => {}, () => stopped++)
+  for (let i = 0; i < 6; i++) {
+    instances[i].onerror({ error: "no-speech" }); instances[i].onend(); t.mock.timers.tick(500)
+  }
+  assert.equal(stopped, 0); assert.equal(instances.length, 7); assert.equal(speech.notice(), null)
+  speech.stop()
+})

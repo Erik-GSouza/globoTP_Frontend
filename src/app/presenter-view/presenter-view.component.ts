@@ -10,7 +10,7 @@ import {
   inject,
   signal,
 } from "@angular/core"
-import { createReaderScript } from "../models/script.model"
+import { createReaderScript, sectionAt } from "../models/script.model"
 import {
   defaultPresenterSettings,
   type PresenterSettings,
@@ -29,13 +29,20 @@ export class PresenterViewComponent implements OnDestroy {
   @Input({ required: true }) reader: ReturnType<typeof createReaderScript> = {
     lines: [],
     totalWords: 0,
+    sections: [],
   }
   @Input() title = ""
   @Input() index = 0
   @Input() settings: PresenterSettings = defaultPresenterSettings()
   @Input() external = false
+  // Only the external presenter window has a link to monitor; null hides it.
+  @Input() connection: "ok" | "unstable" | "lost" | null = null
   @Output() readonly back = new EventEmitter<void>()
   @Output() readonly close = new EventEmitter<void>()
+
+  protected get currentSection() {
+    return sectionAt(this.reader.sections, Math.max(0, this.index - 1))
+  }
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   protected readonly isFullscreen = signal(false)

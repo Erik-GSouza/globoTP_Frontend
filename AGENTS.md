@@ -4,6 +4,8 @@
 
 Maintain the Angular frontend of TP Inteligente, using the approved dark Figma Make design. Angular 21.2.25; CLI/build 21.2.29; TypeScript 5.9.3; standalone components, external HTML/CSS. Preserve exact dependency versions and the lockfile unless a concrete change requires otherwise.
 
+The management dashboard (added 25/11/2026 at the team's request) uses `POST /api/sessoes` and `GET /api/sessoes/resumo`, implemented in the team's backend repository; this is the only exception to "do not invent API routes". Telemetry failures must never interrupt a presentation, and simulator sessions are always flagged `simulada`.
+
 The MVP has one user profile: admin. The backend is maintained separately by the team. Do not generate another backend, add user administration, integrate iNews, invent API routes, or emulate successful server writes. The recorded API documents login, current-user lookup, script list, lookup, creation, PATCH update and DELETE archive. The user confirmed real PATCH editing and DELETE archiving against the Render API on 05/11/2026; never emulate server writes.
 
 UI and user documentation use Brazilian Portuguese. Identifiers and source comments use English. Prefer small components/services, ordinary CSS and the existing SVG/system-font language. No remote fonts or additional UI framework are needed.

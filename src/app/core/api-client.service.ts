@@ -82,6 +82,7 @@ export class ApiClient {
     path: string,
     body?: unknown,
     authenticated = true,
+    keepalive = false,
   ): Promise<Record<string, unknown>> {
     if (authenticated && !this.isSignedIn())
       throw new ApiError("Sua sessão terminou. Entre novamente.", 401)
@@ -98,6 +99,8 @@ export class ApiClient {
         signal: AbortSignal.timeout(15_000),
         cache: "no-store",
         credentials: "omit",
+        // Lets telemetry sent while the page closes still reach the server.
+        ...(keepalive ? { keepalive: true } : {}),
       })
       if (generation !== this.generation)
         throw new ApiError(
