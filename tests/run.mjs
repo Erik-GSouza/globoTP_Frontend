@@ -4,7 +4,7 @@ import { resolve, dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
 const root = process.cwd()
 const temporary = await mkdtemp(join(root, ".test-build-"))
-const files = ["models/formatted-text", "models/script.model", "presentation/speech-alignment", "presentation/speech.service", "presentation/presentation.service", "presentation/presentation.model", "presentation/presentation-id", "presentation/projection.protocol", "core/api-client.service"]
+const files = ["models/formatted-text", "models/script.model", "models/sessions-summary", "presentation/speech-alignment", "presentation/speech-metrics", "presentation/session-telemetry", "presentation/microphone-meter", "presentation/speech.service", "presentation/presentation.service", "presentation/presentation.model", "presentation/presentation-id", "presentation/projection.protocol", "core/api-client.service"]
 try {
   await writeFile(join(temporary, "package.json"), '{"type":"module"}')
   for (const file of files) {

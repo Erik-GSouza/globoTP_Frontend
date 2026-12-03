@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 import { join } from "node:path"
 const load = path => import(pathToFileURL(join(process.env.TEST_MODULE_ROOT, path + ".js")))
 const { parseFormattedText, plainText } = await load("models/formatted-text")
-const { createReaderScript, fromApiScript, toApiDraft } = await load("models/script.model")
+const { createReaderScript, fromApiScript, toApiDraft, sectionAt, withoutRetrancas, retrancaMarker } = await load("models/script.model")
 const { alignTranscript } = await load("presentation/speech-alignment")
 const protocol = await load("presentation/projection.protocol")
 const record = { _id: "0123456789abcdef01234567", titulo: "Jornal da noite", categoria: "outros", status: "rascunho", createdAt: "2026-11-02T12:00:00Z", updatedAt: "2026-11-02T12:00:00Z",
@@ -37,8 +37,29 @@ test("formatting across paragraph breaks stays consistent between preview and re
 test("API adapter orders blocks, preserves notes, reads only speech", () => {
   const script = fromApiScript(record)
   assert.equal(script.blocks[0].tipo, "orientacao")
-  assert.equal(script.content, "**Boa noite.**")
+  // Without a retranca block, the category ("Outros") becomes the retranca.
+  assert.equal(script.content, retrancaMarker + "Outros\n\n**Boa noite.**")
+  assert.equal(withoutRetrancas(script.content).trim(), "**Boa noite.**")
   assert.equal(script.id, record._id)
+})
+
+test("retranca blocks become sections, are never words and follow the reading", () => {
+  const script = fromApiScript({ ...record, categoria: "economia", blocos: [
+    { ordem: 1, texto: "Comércio", tipo: "retranca" }, { ordem: 2, texto: "Lojas cheias hoje.", tipo: "fala" },
+    { ordem: 3, texto: "Preços", tipo: "retranca" }, { ordem: 4, texto: "Arroz mais barato.", tipo: "fala" }] })
+  const reader = createReaderScript(script.content)
+  assert.equal(reader.totalWords, 6)
+  assert.ok(!reader.lines.flat().some(word => /Comércio|Preços/.test(word.text)))
+  assert.deepEqual(reader.sections.map(s => [s.label, s.start, s.line]), [["Comércio", 0, 0], ["Preços", 3, 1]])
+  assert.equal(sectionAt(reader.sections, 2).label, "Comércio")
+  assert.equal(sectionAt(reader.sections, 3).label, "Preços")
+  assert.equal(createReaderScript("Sem retranca").sections.length, 0)
+  assert.equal(sectionAt([], 0), null)
+})
+
+test("a script with only retrancas has no words to present", () => {
+  const script = fromApiScript({ ...record, blocos: [{ ordem: 1, texto: "Abertura", tipo: "retranca" }] })
+  assert.equal(createReaderScript(script.content).totalWords, 0)
 })
 test("outgoing payload contains only known backend fields", () => {
   assert.deepEqual(toApiDraft({ title: "  Jornal  ", category: "outros", blocks: [{ ordem: 99, texto: " Boa noite ", tipo: "fala" }] }),

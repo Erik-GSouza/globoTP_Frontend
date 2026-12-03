@@ -1,0 +1,106 @@
+<div class="management-screen">
+  <header class="app-header">
+    <div class="app-brand" aria-label="TP Inteligente">
+      <span class="app-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M5 5h14v11H5zM9 20h6M12 16v4M8 9h8M8 12h5" /></svg>
+      </span>
+      <span class="app-brand-name">TP <span>Inteligente</span></span>
+    </div>
+    <div class="header-actions">
+      <a class="button" routerLink="/roteiros">Roteiros</a>
+      <span class="access-chip"><span aria-hidden="true"></span>{{ session.account()?.nome ?? "Sessão encerrada" }}</span>
+      <button class="button" type="button" (click)="logout()">Sair</button>
+    </div>
+  </header>
+
+  <main class="management-main">
+    <div class="page-heading">
+      <div>
+        <h1>Painel da Gestão</h1>
+        <p>Histórico das apresentações e das ações manuais do operador.</p>
+      </div>
+      <div class="filters">
+        <div class="period-switch" role="group" aria-label="Período">
+          @for (period of periods; track period) {
+            <button type="button" [attr.aria-pressed]="days() === period" (click)="setDays(period)">{{ period }} dias</button>
+          }
+        </div>
+        <label class="check-filter">
+          <input type="checkbox" [checked]="includeSimulated()" (change)="setIncludeSimulated($event)" />
+          Incluir simulações (demonstração)
+        </label>
+      </div>
+    </div>
+
+    @if (error(); as message) {
+      <p class="notice notice-error" role="alert">{{ message }}</p>
+      <button class="button" type="button" (click)="load()">Tentar novamente</button>
+    } @else if (loading() && !summary()) {
+      <p class="notice" role="status">Carregando dados…</p>
+    } @else if (summary(); as data) {
+      @if (data.period.sessions === 0) {
+        <p class="notice" role="status">Nenhuma apresentação registrada nos últimos {{ data.days }} dias. Os dados aparecem aqui quando um operador encerra uma apresentação em que usou a leitura ou fez ajustes.</p>
+      }
+      @if (data.includesSimulated) {
+        <p class="notice notice-warning" role="status">Os números incluem sessões do simulador de fala (dados de demonstração).</p>
+      }
+
+      <section class="cards" aria-label="Indicadores">
+        <article class="card">
+          <h2>Jornais com rolagem automática hoje</h2>
+          <p class="card-value">{{ data.today.automaticScripts }}</p>
+          <p class="card-note">{{ data.period.automaticScripts }} nos últimos {{ data.days }} dias</p>
+        </article>
+        <article class="card">
+          <h2>Latência média</h2>
+          <p class="card-value">@if (data.period.latencyMs !== null) { {{ data.period.latencyMs }}<small> ms</small> } @else { <span class="empty">—</span> }</p>
+          <p class="card-note">últimos {{ data.days }} dias, medida no reconhecimento de voz</p>
+        </article>
+        <article class="card">
+          <h2>Intervenções manuais</h2>
+          <p class="card-value">{{ data.today.manualInterventions }}</p>
+          <p class="card-note">hoje · {{ data.period.manualInterventions }} nos últimos {{ data.days }} dias</p>
+        </article>
+      </section>
+
+      <section class="chart-panel" aria-labelledby="auto-title">
+        <div class="chart-heading"><h2 id="auto-title">Jornais com rolagem automática</h2><span>Últimos {{ data.days }} dias</span></div>
+        <div class="bars" [class.is-dense]="data.days > 7" role="list">
+          @for (bar of automaticBars(); track $index) {
+            <div class="bar-slot" role="listitem" [attr.aria-label]="bar.label + ': ' + bar.value">
+              <span class="bar-value">{{ bar.value }}</span>
+              <div class="bar-area"><div class="bar" [style.height.%]="bar.value > 0 ? bar.height : 0" [attr.title]="bar.label + ': ' + bar.value"></div></div>
+              <span class="bar-label">{{ bar.label }}</span>
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="chart-panel" aria-labelledby="manual-title">
+        <div class="chart-heading"><h2 id="manual-title">Ações manuais do operador</h2><span>Últimos {{ data.days }} dias</span></div>
+        <p class="chart-note">Cada ação manual (palavra anterior/próxima, clique no texto, reiniciar) indica que a rolagem automática precisou de correção. Quanto menor, melhor; valores altos sugerem revisão do reconhecimento.</p>
+        <div class="bars" [class.is-dense]="data.days > 7" role="list">
+          @for (bar of manualBars(); track $index) {
+            <div class="bar-slot" role="listitem" [attr.aria-label]="bar.label + ': ' + bar.value">
+              <span class="bar-value">{{ bar.value }}</span>
+              <div class="bar-area"><div class="bar bar-manual" [style.height.%]="bar.value > 0 ? bar.height : 0" [attr.title]="bar.label + ': ' + bar.value"></div></div>
+              <span class="bar-label">{{ bar.label }}</span>
+            </div>
+          }
+        </div>
+      </section>
+
+      <details class="table-view">
+        <summary>Ver dados em tabela</summary>
+        <table>
+          <thead><tr><th scope="col">Dia</th><th scope="col">Apresentações</th><th scope="col">Rolagem automática</th><th scope="col">Intervenções manuais</th><th scope="col">Latência (ms)</th></tr></thead>
+          <tbody>
+            @for (day of data.perDay; track day.date) {
+              <tr><th scope="row">{{ day.date }}</th><td>{{ day.sessions }}</td><td>{{ day.automaticScripts }}</td><td>{{ day.manualInterventions }}</td><td>{{ day.latencyMs ?? "—" }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    }
+  </main>
+</div>

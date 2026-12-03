@@ -13,7 +13,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from "@angular/forms"
-import { ActivatedRoute, Router } from "@angular/router"
+import { ActivatedRoute, Router, RouterLink } from "@angular/router"
 import { ScriptsService } from "../../core/scripts.service"
 import { ApiClient } from "../../core/api-client.service"
 import {
@@ -21,15 +21,14 @@ import {
   blockTypes,
   createReaderScript,
   type ScriptDraft,
-  type BlockType,
-} from "../../models/script.model"
+  type BlockType, withoutRetrancas } from "../../models/script.model"
 import { plainText, parseFormattedText } from "../../models/formatted-text"
 import { requiredText } from "../../shared/required-text.validator"
 
 @Component({
   selector: "tp-scripts",
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: "./scripts.component.html",
   styleUrl: "./scripts.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -337,7 +336,7 @@ export class ScriptsComponent {
   }
   protected preview(content: string): string {
     return (
-      plainText(content)
+      plainText(withoutRetrancas(content))
         .split(/\r?\n/)
         .find((line) => line.trim()) ?? ""
     )

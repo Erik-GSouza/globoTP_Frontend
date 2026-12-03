@@ -8,9 +8,10 @@ import {
   OnChanges,
   OnDestroy,
   Output,
+  type SimpleChanges,
   ViewChild,
 } from "@angular/core"
-import type { ScriptWord } from "../models/script.model"
+import type { ScriptSection, ScriptWord } from "../models/script.model"
 
 @Component({
   selector: "tp-script-reader",
@@ -26,7 +27,9 @@ export class ScriptReaderComponent
     []
   @Input() fontSize = 48
   @Input() lineHeight = 1.55
+  // Next unread word (the position kept by PresentationService).
   @Input() currentWordIndex = 0
+  @Input() sections: ReadonlyArray<ScriptSection> = []
   @Input() highContrast = false
   @Input() clean = false
   @Input() interactive = false
@@ -37,12 +40,27 @@ export class ScriptReaderComponent
 
   private resizeObserver?: ResizeObserver
   private alignmentFrame: number | undefined
+  private smoothNext = false
 
+  // The highlight stays on the last word recognised, so it does not jump to
+  // the next word when the presenter pauses.
   get focusWordIndex(): number {
-    return Math.min(
-      this.currentWordIndex,
-      this.lines.at(-1)?.at(-1)?.index ?? 0,
+    return Math.max(
+      0,
+      Math.min(
+        this.currentWordIndex - 1,
+        this.lines.at(-1)?.at(-1)?.index ?? 0,
+      ),
     )
+  }
+
+  protected sectionStartingAt(line: number): ScriptSection | undefined {
+    return this.sections.find((section) => section.line === line)
+  }
+
+  // Clicking a word means "I am on this word": reading continues after it.
+  protected select(index: number): void {
+    this.wordSelected.emit(index + 1)
   }
 
   get textTransform(): string {
@@ -52,16 +70,21 @@ export class ScriptReaderComponent
   }
 
   ngAfterViewInit(): void {
-    this.resizeObserver = new ResizeObserver(() => this.scheduleAlignment())
+    this.resizeObserver = new ResizeObserver(() => this.scheduleAlignment(false))
     if (this.viewport) this.resizeObserver.observe(this.viewport.nativeElement)
-    this.scheduleAlignment()
+    this.scheduleAlignment(false)
   }
 
-  ngOnChanges(): void {
-    this.scheduleAlignment()
+  ngOnChanges(changes: SimpleChanges): void {
+    // Only reading progress glides; layout changes (font, size, mirror) jump.
+    const onlyProgress = Object.keys(changes).every(
+      (key) => key === "currentWordIndex",
+    )
+    this.scheduleAlignment(onlyProgress && !changes["currentWordIndex"]?.firstChange)
   }
 
-  private scheduleAlignment(): void {
+  private scheduleAlignment(smooth: boolean): void {
+    this.smoothNext = smooth
     if (this.alignmentFrame !== undefined)
       cancelAnimationFrame(this.alignmentFrame)
     this.alignmentFrame = requestAnimationFrame(() => {
@@ -75,11 +98,20 @@ export class ScriptReaderComponent
       // scrolling stays untransformed and aligns the logical word in all four cases.
       const wordBounds = word.getBoundingClientRect()
       const viewportBounds = viewport.getBoundingClientRect()
-      viewport.scrollTop +=
+      const target =
+        viewport.scrollTop +
         wordBounds.top +
         wordBounds.height / 2 -
         viewportBounds.top -
         viewport.clientHeight * 0.35
+      if (Math.abs(target - viewport.scrollTop) < 1) return
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches
+      viewport.scrollTo({
+        top: target,
+        behavior: this.smoothNext && !reduceMotion ? "smooth" : "auto",
+      })
     })
   }
 

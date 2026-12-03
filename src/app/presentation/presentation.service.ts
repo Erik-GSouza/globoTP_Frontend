@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from "@angular/core"
-import { createReaderScript, type Script } from "../models/script.model"
+import { createReaderScript, type Script, sectionAt } from "../models/script.model"
 import {
   defaultOperatorSettings,
   defaultPresenterSettings,
@@ -11,6 +11,11 @@ import {
 import { SpeechService } from "./speech.service"
 import { alignTranscript } from "./speech-alignment"
 import { createPresentationId } from "./presentation-id"
+import { MicrophoneMeter } from "./microphone-meter"
+import { SessionTelemetry } from "./session-telemetry"
+import type { SessionRecord } from "./speech-metrics"
+
+const simulatedWordsPerMinute = 150
 
 @Injectable({ providedIn: "root" })
 export class PresentationService {
@@ -20,6 +25,21 @@ export class PresentationService {
   readonly speech = inject(SpeechService)
   readonly mode = signal<"voice" | "manual">("voice")
   readonly matchFound = signal<boolean | null>(null)
+  // Retranca (story slug) of the word being read.
+  readonly currentSection = computed(() =>
+    sectionAt(this.reader().sections, Math.max(0, this.index() - 1)),
+  )
+  // Real measurements (microphone level, latency, confidence, speech rate) and
+  // the counters sent to the management dashboard.
+  readonly meter = new MicrophoneMeter()
+  readonly telemetry = new SessionTelemetry()
+  // Demonstration only: advances the text at a fixed pace without a microphone.
+  // Sessions that use it are flagged "simulada" and kept out of the dashboard.
+  readonly simulationMode = signal(false)
+  readonly simulating = signal(false)
+  // Set by SessionReporter; receives the finished session when it is worth saving.
+  sessionEnded: ((record: SessionRecord) => void) | null = null
+  private simulationTimer: ReturnType<typeof setInterval> | undefined
   private readonly operator = signal(defaultOperatorSettings())
   private readonly presenter = signal(defaultPresenterSettings())
   private readonly currentView = signal<PresentationView>("operator")
@@ -38,10 +58,12 @@ export class PresentationService {
     if (this.state() === "completed") return "Leitura concluída"
     if (this.state() === "paused") return "Leitura pausada"
     if (this.mode() === "manual") return "Controle manual"
-    if (this.state() === "running")
+    if (this.state() === "running") {
+      if (this.simulating()) return "Simulação em andamento"
       return this.speech.phase() === "starting"
         ? "Conectando microfone…"
         : "Acompanhando a fala"
+    }
     return "Aguardando início da leitura"
   })
   readonly progress = computed(() => {
@@ -55,7 +77,7 @@ export class PresentationService {
     if (this.state() === "running") return "Pausar leitura"
     if (this.state() === "paused") return "Retomar leitura"
     if (this.state() === "completed") return "Leitura concluída"
-    return "Iniciar leitura por voz"
+    return this.simulationMode() ? "Iniciar simulação" : "Iniciar leitura por voz"
   })
 
   begin(script: Script): void {
@@ -70,6 +92,8 @@ export class PresentationService {
     this.mode.set(this.speech.supported ? "voice" : "manual")
     this.matchFound.set(null)
     this.currentView.set("operator")
+    this.simulationMode.set(false)
+    this.telemetry.begin(this.current()?.id ?? "", script.id, Date.now())
   }
 
   toggle(): void {
@@ -83,10 +107,21 @@ export class PresentationService {
       this.pause()
       return
     }
+    if (this.simulationMode()) {
+      this.startSimulation()
+      return
+    }
     this.status.set("running")
+    this.telemetry.readingStarted("voice")
     this.speech.start(
-      (text, final) => {
+      (text, final, confidence) => {
         if (!this.active() || this.state() !== "running") return
+        const now = Date.now()
+        const latency = this.meter.takeLatency(now)
+        if (latency !== null) this.telemetry.recordLatency(latency)
+        if (final && confidence !== undefined)
+          this.telemetry.recordConfidence(confidence)
+        const previous = this.index()
         const next = alignTranscript(
           this.reader()
             .lines.flat()
@@ -98,24 +133,36 @@ export class PresentationService {
         this.matchFound.set(next !== null)
         if (next !== null) {
           this.position.set(next)
+          if (next > previous) this.telemetry.recordWords(next - previous, now)
+          this.refreshMetrics()
           if (next === this.totalWords()) {
-            this.speech.stop()
+            this.stopListening()
             this.status.set("completed")
           }
         }
       },
       () => {
+        this.meter.stop()
         if (this.active() && this.state() !== "completed")
           this.status.set("paused")
+      },
+      // The level meter opens its own capture only after recognition is
+      // listening, so the two never compete for the permission prompt.
+      () => {
+        if (this.state() === "running" && this.meter.state() === "off")
+          void this.meter.start()
       },
     )
   }
   pause(): void {
-    this.speech.stop()
+    this.stopListening()
     if (this.active() && this.state() !== "completed") this.status.set("paused")
   }
   restart(): void {
     if (!this.active()) return
+    // Going back to the start after reading began is a manual correction.
+    if (this.index() > 0) this.telemetry.intervention()
+    this.stopListening()
     this.speech.clear()
     this.matchFound.set(null)
     this.position.set(0)
@@ -123,7 +170,8 @@ export class PresentationService {
   }
   step(direction: -1 | 1): void {
     if (!this.active()) return
-    this.speech.stop()
+    this.telemetry.intervention()
+    this.stopListening()
     const next = Math.max(
       0,
       Math.min(this.totalWords(), this.index() + direction),
@@ -133,14 +181,29 @@ export class PresentationService {
   }
   seek(index: number): void {
     if (!this.active() || !Number.isInteger(index)) return
-    this.speech.stop()
+    this.telemetry.intervention()
+    this.stopListening()
     this.position.set(Math.max(0, Math.min(this.totalWords() - 1, index)))
     this.status.set("paused")
   }
   setMode(mode: "voice" | "manual"): void {
     this.pause()
     this.mode.set(mode)
+    if (mode === "manual") this.simulationMode.set(false)
     this.matchFound.set(null)
+  }
+
+  setSimulationMode(enabled: boolean): void {
+    if (!this.active()) return
+    this.pause()
+    this.simulationMode.set(enabled)
+    if (enabled) this.mode.set("voice")
+    this.matchFound.set(null)
+  }
+
+  // Called by the operator clock so the speech rate decays during silence.
+  refreshMetrics(): void {
+    this.telemetry.refreshRate(Date.now(), this.state() === "running")
   }
 
   setView(view: PresentationView): void {
@@ -180,10 +243,58 @@ export class PresentationService {
   }
 
   end(): void {
+    const record = this.active()
+      ? this.telemetry.finish(
+          Date.now(),
+          this.progress(),
+          this.state() === "completed",
+        )
+      : null
+    this.stopListening()
     this.speech.clear()
     this.current.set(null)
     this.position.set(0)
     this.status.set("waiting")
     this.matchFound.set(null)
+    this.simulationMode.set(false)
+    if (record) this.sessionEnded?.(record)
+  }
+
+  private stopListening(): void {
+    this.speech.stop()
+    this.meter.stop()
+    this.stopSimulation()
+  }
+
+  private stopSimulation(): void {
+    clearInterval(this.simulationTimer)
+    this.simulationTimer = undefined
+    this.simulating.set(false)
+  }
+
+  private startSimulation(): void {
+    this.status.set("running")
+    this.simulating.set(true)
+    this.matchFound.set(true)
+    this.telemetry.readingStarted("simulation")
+    this.simulationTimer = setInterval(
+      () => this.simulateWord(),
+      Math.round(60_000 / simulatedWordsPerMinute),
+    )
+  }
+
+  private simulateWord(): void {
+    const total = this.totalWords()
+    const next = Math.min(total, this.index() + 1)
+    this.position.set(next)
+    this.telemetry.recordWords(1, Date.now())
+    this.telemetry.recordConfidence(0.93 + Math.random() * 0.06)
+    if (next % 5 === 0) this.telemetry.recordLatency(120 + Math.random() * 80)
+    this.meter.showSimulated(0.35 + Math.random() * 0.5)
+    this.refreshMetrics()
+    if (next >= total) {
+      this.stopListening()
+      this.status.set("completed")
+    }
   }
 }

@@ -14,6 +14,7 @@ export const categories = [
 ] as const
 export const blockTypes = [
   ["fala", "Fala"],
+  ["retranca", "Retranca"],
   ["vinheta", "Vinheta"],
   ["pausa", "Pausa"],
   ["orientacao", "Orientação"],
@@ -36,6 +37,25 @@ export interface Script extends ScriptDraft {
   readonly createdAt: string
   readonly updatedAt: string
 }
+// Marks a retranca (story slug) line inside the presentation content. It is a
+// private-use character, so it never comes from text typed by the user.
+export const retrancaMarker = "\uE000"
+
+export interface ScriptSection {
+  readonly label: string
+  // Index of the first word of the section, and of the line it starts at.
+  readonly start: number
+  readonly line: number
+}
+
+// Removes retranca lines, for previews and plain-text uses of the content.
+export function withoutRetrancas(content: string): string {
+  return content
+    .split("\n")
+    .filter((line) => !line.startsWith(retrancaMarker))
+    .join("\n")
+}
+
 export interface ScriptWord {
   readonly text: string
   readonly index: number
@@ -45,6 +65,7 @@ export interface ScriptWord {
 export function createReaderScript(content: string) {
   let wordOffset = 0
   const lines: Array<ReadonlyArray<ScriptWord>> = []
+  const sections: ScriptSection[] = []
   let words: ScriptWord[] = []
   let parts: TextPart[] = []
   const flushWord = () => {
@@ -56,16 +77,53 @@ export function createReaderScript(content: string) {
     if (words.length) lines.push(words)
     words = []
   }
-  // Parse before splitting lines so a formatted selection can span paragraphs.
-  for (const part of parseFormattedText(content)) {
-    for (const token of part.text.split(/(\r\n|[\r\n]|[^\S\r\n]+)/)) {
-      if (/[\r\n]/.test(token)) flushLine()
-      else if (/\s/.test(token)) flushWord()
-      else if (token) parts.push({ ...part, text: token })
+  // Retranca lines split the content into chunks; they are labels, not words,
+  // so speech alignment never tries to match them.
+  const chunks: string[] = [""]
+  for (const line of content.split(/\r?\n/)) {
+    if (line.startsWith(retrancaMarker)) {
+      const label = line.slice(retrancaMarker.length).trim()
+      if (label) chunks.push(retrancaMarker + label, "")
+    } else chunks[chunks.length - 1] += line + "\n"
+  }
+  for (const chunk of chunks) {
+    if (chunk.startsWith(retrancaMarker)) {
+      flushLine()
+      const section = {
+        label: chunk.slice(retrancaMarker.length),
+        start: wordOffset,
+        line: lines.length,
+      }
+      // Two consecutive retrancas: the later one replaces the empty one.
+      if (sections.at(-1)?.start === wordOffset) sections.pop()
+      sections.push(section)
+      continue
     }
+    // Parse before splitting lines so a formatted selection can span paragraphs.
+    for (const part of parseFormattedText(chunk)) {
+      for (const token of part.text.split(/(\r\n|[\r\n]|[^\S\r\n]+)/)) {
+        if (/[\r\n]/.test(token)) flushLine()
+        else if (/\s/.test(token)) flushWord()
+        else if (token) parts.push({ ...part, text: token })
+      }
+    }
+    flushLine()
   }
   flushLine()
-  return { lines, totalWords: wordOffset }
+  return { lines, totalWords: wordOffset, sections }
+}
+
+// The retranca in effect at a word: the last section that started at or before it.
+export function sectionAt(
+  sections: ReadonlyArray<ScriptSection>,
+  wordIndex: number,
+): ScriptSection | null {
+  let found: ScriptSection | null = null
+  for (const section of sections) {
+    if (section.start <= wordIndex) found = section
+    else break
+  }
+  return found
 }
 
 export function fromApiScript(value: unknown): Script {
@@ -109,15 +167,31 @@ export function fromApiScript(value: unknown): Script {
     title: v["titulo"],
     category: v["categoria"],
     blocks,
-    content: blocks
-      .filter((b) => b.tipo === "fala")
-      .map((b) => b.texto)
-      .join("\n\n"),
+    content: presentationContent(blocks, v["categoria"]),
     status: typeof v["status"] === "string" ? v["status"] : "rascunho",
     createdAt: v["createdAt"],
     updatedAt: v["updatedAt"],
   }
 }
+// Speech blocks plus retranca lines. Without any retranca block, the script
+// category becomes the retranca, so a label is always shown.
+function presentationContent(
+  blocks: ReadonlyArray<ScriptBlock>,
+  category: string,
+): string {
+  const used = blocks.filter((b) => b.tipo === "fala" || b.tipo === "retranca")
+  const hasRetranca = used.some((b) => b.tipo === "retranca")
+  const fallback = categories.find(([key]) => key === category)?.[1]
+  const parts = used.map((b) =>
+    b.tipo === "retranca"
+      ? retrancaMarker + b.texto.replace(/\s+/g, " ").trim()
+      : b.texto,
+  )
+  if (!hasRetranca && fallback && parts.length)
+    parts.unshift(retrancaMarker + fallback)
+  return parts.join("\n\n")
+}
+
 export function toApiDraft(draft: ScriptDraft) {
   const title = draft.title.trim()
   if (title.length < 3 || title.length > 160)

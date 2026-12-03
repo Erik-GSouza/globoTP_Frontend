@@ -11,17 +11,20 @@ import {
   isValidPosition,
   projectionChannel,
   projectionLeaseMs,
+  projectionWarningMs,
   type PlaybackSnapshot,
   type ReceiverMessage,
 } from "./projection.protocol"
 
 export type ProjectionPhase = "waiting" | "linked" | "unlinked" | "lost" | "ended"
+export type ProjectionConnection = "ok" | "unstable" | "lost"
 
 @Injectable()
 export class ProjectionReceiverService {
   private readonly document = signal<PresentationScript | null>(null)
   private readonly playback = signal<PlaybackSnapshot | null>(null)
   private readonly linkPhase = signal<ProjectionPhase>("unlinked")
+  private readonly stale = signal(false)
   private owner: Window | null = null
   private ownerDocument: Document | null = null
   private presentationId = ""
@@ -33,6 +36,10 @@ export class ProjectionReceiverService {
 
   readonly script = this.document.asReadonly()
   readonly phase = this.linkPhase.asReadonly()
+  // Drives the connection indicator and alert in the presenter view.
+  readonly connection = computed<ProjectionConnection>(() =>
+    this.phase() !== "linked" ? "lost" : this.stale() ? "unstable" : "ok",
+  )
   readonly reader = computed(() =>
     createReaderScript(this.document()?.content ?? ""),
   )
@@ -114,6 +121,9 @@ export class ProjectionReceiverService {
       this.finish(this.phase() === "waiting" ? "unlinked" : "lost")
       return
     }
+    this.stale.set(
+      this.phase() === "linked" && Date.now() - this.lastSeen > projectionWarningMs,
+    )
     if (this.phase() === "waiting") this.request("ready")
   }
 
@@ -193,6 +203,7 @@ export class ProjectionReceiverService {
     this.monitorTimer = undefined
     window.removeEventListener("message", this.onMessage)
     window.removeEventListener("pagehide", this.onPageHide)
+    this.stale.set(false)
     this.owner = null
     this.ownerDocument = null
     this.presentationId = ""

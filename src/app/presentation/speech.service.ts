@@ -3,7 +3,7 @@ import { Injectable, signal } from "@angular/core"
 interface RecognitionResult {
   readonly isFinal: boolean
   readonly length: number
-  readonly [index: number]: { transcript: string }
+  readonly [index: number]: { transcript: string; confidence?: number }
 }
 interface RecognitionEvent {
   resultIndex: number
@@ -43,10 +43,14 @@ export class SpeechService {
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private wanted = false
   private restarts = 0
+  // Silence is normal during a broadcast; these errors only end the current
+  // recognizer, and onend opens a new one without counting as a failure.
+  private recoverable = false
 
   start(
-    onText: (text: string, final: boolean) => void,
+    onText: (text: string, final: boolean, confidence?: number) => void,
     onStopped: () => void,
+    onListening?: () => void,
   ): void {
     this.stop()
     this.notice.set(null)
@@ -72,7 +76,9 @@ export class SpeechService {
       this.phase.set("starting")
       const active = () => this.wanted && this.recognition === recognition
       recognition.onstart = () => {
-        if (active()) this.phase.set("listening")
+        if (!active()) return
+        this.phase.set("listening")
+        onListening?.()
       }
       recognition.onresult = (event) => {
         if (!active()) return
@@ -82,12 +88,17 @@ export class SpeechService {
           if (!result || !result.length) continue
           const text = result[0].transcript
           this.transcript.set(text.slice(-300))
-          onText(text, result.isFinal)
+          // Chrome reports 0 for interim results; only final ones carry confidence.
+          onText(text, result.isFinal, result[0].confidence)
           if (!active()) break
         }
       }
       recognition.onerror = (event) => {
         if (!active()) return
+        if (event.error === "no-speech" || event.error === "aborted") {
+          this.recoverable = true
+          return
+        }
         const messages: Record<string, string> = {
           "not-allowed":
             "Permissão do microfone negada. Libere o acesso no navegador e tente novamente.",
@@ -96,8 +107,7 @@ export class SpeechService {
           "audio-capture":
             "Nenhum microfone disponível. Confira o dispositivo selecionado.",
           network:
-            "O serviço de voz perdeu a conexão. A posição foi preservada.",
-          "no-speech": "Nenhuma fala detectada. Retome quando estiver pronto.",
+            "O serviço de voz não respondeu. Use o Chrome ou o Edge (o Brave não oferece esse serviço) e confira a internet.",
           "language-not-supported":
             "O serviço não oferece reconhecimento em português neste ambiente.",
         }
@@ -112,7 +122,9 @@ export class SpeechService {
       recognition.onend = () => {
         if (!active()) return
         this.recognition = null
-        if (++this.restarts > 2) {
+        const recoverable = this.recoverable
+        this.recoverable = false
+        if (!recoverable && ++this.restarts > 2) {
           this.stop()
           this.notice.set(
             "O serviço de voz encerrou a escuta. Clique em retomar para tentar novamente.",

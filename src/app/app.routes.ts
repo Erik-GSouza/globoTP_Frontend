@@ -9,8 +9,9 @@ import {
 } from "@angular/router"
 import { ApiClient } from "./core/api-client.service"
 import { ScriptsService } from "./core/scripts.service"
-import type { Script } from "./models/script.model"
+import { createReaderScript, type Script } from "./models/script.model"
 import { LoginComponent } from "./pages/login/login.component"
+import { ManagementComponent } from "./pages/management/management.component"
 import { OperatorComponent } from "./pages/operator/operator.component"
 import { ProjectionComponent } from "./pages/projection/projection.component"
 import { ScriptsComponent } from "./pages/scripts/scripts.component"
@@ -33,7 +34,7 @@ const savedScriptResolver: ResolveFn<Script> = async (route) => {
   const router = inject(Router)
   try {
     const script = await store.findById(route.paramMap.get("id") ?? "")
-    if (!script.content.trim())
+    if (!createReaderScript(script.content).totalWords)
       throw new Error("Este roteiro não tem blocos de fala para apresentar.")
     return script
   } catch (error) {
@@ -69,6 +70,7 @@ export const routes: Routes = [
     canActivate: [sessionGuard],
     resolve: { script: savedScriptResolver },
   },
+  { path: "gestao", component: ManagementComponent, canActivate: [sessionGuard] },
   // Projection has no login session and no stored-script resolver. Its receiver
   // renders only after a checked handshake with the actual opening window.
   { path: "projecao/:presentationId", component: ProjectionComponent },

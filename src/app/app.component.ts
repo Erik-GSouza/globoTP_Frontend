@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component } from "@angular/core"
+import { ChangeDetectionStrategy, Component, inject } from "@angular/core"
 import { RouterOutlet } from "@angular/router"
+import { SessionReporter } from "./presentation/session-reporter.service"
 
 @Component({
   selector: "tp-root",
@@ -9,4 +10,7 @@ import { RouterOutlet } from "@angular/router"
   styleUrl: "./app.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AppComponent {}
+export class AppComponent {
+  // Instantiated here so finished presentations are reported to the backend.
+  private readonly reporter = inject(SessionReporter)
+}

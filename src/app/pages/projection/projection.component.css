@@ -46,3 +46,5 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+.projection-empty .projection-alert { padding:12px 16px; border:1px solid #713036; border-radius:7px; background:#2b191e; color:#ffb3ba; }

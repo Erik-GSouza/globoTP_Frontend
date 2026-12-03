@@ -16,6 +16,7 @@
       <div class="view-switch" role="group" aria-label="Visão da apresentação">
         <button type="button" aria-pressed="true" (click)="presentation.setView('operator')">Visão do Operador</button>
         <button type="button" aria-pressed="false" (click)="presentation.setView('presenter')">Visão do Apresentador</button>
+        <a class="view-link" routerLink="/gestao">Painel da Gestão</a>
       </div>
       <button class="operator-link logout-link" type="button" (click)="logout()">Sair</button>
     </nav>
@@ -50,6 +51,9 @@
             <div>
               <h2 id="script-title">Roteiro</h2>
               <span class="line-count">{{ presentation.reader().lines.length }} parágrafos · {{ presentation.totalWords() }} palavras</span>
+              @if (presentation.currentSection(); as section) {
+                <span class="current-retranca">Retranca: <strong>{{ section.label }}</strong></span>
+              }
             </div>
           </div>
           <span class="tracking-badge" [class.is-following]="presentation.state() === 'running'" role="status">
@@ -62,6 +66,7 @@
           [lineHeight]="presentation.operatorSettings().lineHeight"
           [highContrast]="presentation.operatorSettings().highContrast"
           [currentWordIndex]="presentation.index()"
+          [sections]="presentation.reader().sections"
           [interactive]="true"
           (wordSelected)="presentation.seek($event)"
         />
@@ -109,6 +114,49 @@
           @if (projection.notice(); as message) { <p class="projection-notice" role="status">{{ message }}</p> }
         </div>
         <div class="settings-scroll">
+          <section class="ai-status" aria-labelledby="ai-status-title">
+            <h3 id="ai-status-title">Status da IA</h3>
+            <dl class="status-rows">
+              <div class="status-row">
+                <dt>Conexão</dt>
+                <dd [class.tone-good]="connection().tone === 'good'" [class.tone-bad]="connection().tone === 'bad'">
+                  <span class="status-dot" aria-hidden="true"></span>{{ connection().label }}
+                </dd>
+              </div>
+              <div class="status-row">
+                <dt>Microfone</dt>
+                <dd>{{ microphone() }}</dd>
+              </div>
+            </dl>
+            <div class="mic-meter" role="img" [attr.aria-label]="'Nível do microfone: ' + presentation.meter.segments() + ' de ' + segmentIndexes.length">
+              @for (i of segmentIndexes; track i) {
+                <span [class.on]="i < presentation.meter.segments()"></span>
+              }
+            </div>
+            <dl class="status-rows">
+              <div class="status-row">
+                <dt>Latência</dt>
+                <dd>@if (presentation.telemetry.latencyMs(); as latency) { {{ latency }} <small>ms</small> } @else { — }</dd>
+              </div>
+              <div class="status-row">
+                <dt>Confiança do reconhecimento</dt>
+                <dd [class.tone-good]="confidencePercent() !== null">@if (confidencePercent() !== null) { {{ confidencePercent() }}% } @else { — }</dd>
+              </div>
+            </dl>
+            <div class="confidence-track" aria-hidden="true"><div [style.width.%]="confidencePercent() ?? 0"></div></div>
+            <div class="mode-tags">
+              <span class="tag">Modo: {{ modeLabel() }}</span>
+              @if (presentation.simulationMode()) { <span class="tag-plain">Simulação</span> }
+            </div>
+            <div class="speech-rate">
+              <span class="rate-caption">Ritmo de fala</span>
+              <p class="rate-value">@if (presentation.telemetry.speechRate() !== null) { {{ presentation.telemetry.speechRate() }} <small>palavras/min</small> } @else { <span class="rate-empty">—</span> }</p>
+              <div class="rate-track" aria-hidden="true"><div [style.width.%]="rateBarPercent()"></div></div>
+              <div class="rate-scale" aria-hidden="true"><span>0</span><span>120</span><span>{{ maxSpeechRate }}/min</span></div>
+            </div>
+            <p class="setting-note">Latência: tempo entre o início da voz e o primeiro texto reconhecido. Confiança: informada pelo navegador nas frases finalizadas. Sem fala reconhecida, os valores ficam em “—”.</p>
+          </section>
+
           <div class="mode-control">
             <label for="reading-mode">Modo de leitura</label>
             <select id="reading-mode" class="text-input" [value]="presentation.mode()" (change)="setReadingMode($event)">
@@ -156,6 +204,29 @@
         </div>
       </aside>
     </div>
+
+    <aside class="simulator" aria-labelledby="simulator-title">
+      <button class="simulator-header" type="button" [attr.aria-expanded]="simulatorOpen()" (click)="simulatorOpen.set(!simulatorOpen())">
+        <span id="simulator-title">Simulador de fala (demonstração)</span>
+        <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          @if (simulatorOpen()) { <path d="m5 8 5 5 5-5" /> } @else { <path d="m5 12 5-5 5 5" /> }
+        </svg>
+      </button>
+      @if (simulatorOpen()) {
+        <div class="simulator-body">
+          <label class="check-setting">
+            <input type="checkbox" [checked]="presentation.simulationMode()" (change)="toggleSimulationMode($event)" />
+            Usar simulação no lugar do microfone
+          </label>
+          @if (presentation.simulationMode()) {
+            <span class="tag">Simulação</span>
+            <p class="setting-note"><kbd>Espaço</kbd> = iniciar/pausar fala. O texto avança a 150 palavras/min e os indicadores acima são simulados. A sessão não entra no Painel da Gestão, a menos que a opção de simulações seja marcada lá.</p>
+          } @else {
+            <p class="setting-note">Útil para demonstrar o acompanhamento sem microfone. Os valores exibidos durante a simulação não são medições reais.</p>
+          }
+        </div>
+      }
+    </aside>
 
   </main>
 }

@@ -36,6 +36,11 @@ O build gera `dist/`. Não abra os arquivos de `dist` diretamente por `file://`.
 - Controles manuais, atalhos, progresso, ajuste independente de fonte/espaçamento/contraste e espelhamento horizontal/vertical.
 - Leitura por voz em português usando a implementação de `SpeechRecognition` do navegador, quando disponível, com controle manual alternativo.
 
+- **Status da IA** (operador): conexão do serviço de voz, nível do microfone (Web Audio), latência medida (início da voz → primeiro texto reconhecido), confiança informada pelo navegador, ritmo de fala em palavras/min. Sem dado real, o valor fica “—”.
+- **Simulador de fala** (demonstração): avança o texto a 150 palavras/min sem microfone; os indicadores ficam marcados como simulação e a sessão é enviada com `simulada: true`.
+- **Alerta de conexão** no apresentador (janela externa): ícone de conexão e faixa de alerta quando o operador deixa de responder por mais de 5 s; o texto continua visível até o vínculo expirar (15 s).
+- **Painel da Gestão** (`/gestao`): jornais com rolagem automática, latência média e ações manuais por dia (7/14/30 dias), com tabela alternativa. Cada ação manual (palavra anterior/próxima, clique no texto, reiniciar) conta como intervenção.
+
 Não há administração de usuários, integração iNews ou sincronização entre computadores nesta entrega.
 
 ## Contrato consumido do backend
@@ -48,6 +53,8 @@ Não há administração de usuários, integração iNews ou sincronização ent
 | Cadastrar | `POST /api/roteiros` | Envia `titulo`, `categoria`, `blocos`; recebe `roteiro` |
 | Editar | `PATCH /api/roteiros/:id` | Envia `titulo`, `categoria`, `blocos`; confirma a alteração por `GET /api/roteiros/:id` |
 | Arquivar | `DELETE /api/roteiros/:id` | Sem corpo; confirma a remoção da listagem ativa por `GET /api/roteiros` |
+| Registrar apresentação | `POST /api/sessoes` | Enviado uma vez ao encerrar a apresentação (com `keepalive`); sem repetição automática; `409` é tratado como já registrado |
+| Resumo da gestão | `GET /api/sessoes/resumo?dias=7&simuladas=false` | Recebe `hoje`, `periodo` e `porDia` (requer perfil admin) |
 
 As rotas protegidas recebem `Authorization: Bearer <token>`. O adaptador aceita o `_id` de 24 caracteres hexadecimais, datas `createdAt`/`updatedAt` e os blocos entregues pela API.
 
